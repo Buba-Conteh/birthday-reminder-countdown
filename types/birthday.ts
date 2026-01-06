@@ -1,0 +1,15 @@
+export type RelationshipType = 'Family' | 'Friend' | 'Colleague' | 'Partner' | 'Other';
+
+export type ReminderTime = '1month' | '1week' | '3days' | '1day' | 'morning';
+
+export interface Birthday {
+  id: string;
+  name: string;
+  birthDate: string;
+  relationship: RelationshipType;
+  customRelationship?: string;
+  photoUri?: string;
+  notes?: string;
+  createdAt: string;
+  reminders: ReminderTime[];
+}
