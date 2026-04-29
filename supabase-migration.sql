@@ -1,28 +1,29 @@
 -- Birthday Reminder App - Supabase Migration
 -- Run this SQL in your Supabase SQL Editor
+-- This uses Supabase Auth (auth.users) instead of custom auth
+-- 
+-- ⚠️ IMPORTANT: If you already ran the old migration that created a "users" table,
+-- use supabase-migration-fix.sql instead to clean up and recreate tables correctly.
 
--- Create users table
-CREATE TABLE IF NOT EXISTS users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email TEXT UNIQUE NOT NULL,
-  password TEXT NOT NULL,
+-- Drop old tables if they exist (from previous migration)
+DROP TABLE IF EXISTS birthdays CASCADE;
+DROP TABLE IF EXISTS sessions CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+
+-- Create profiles table to store user profile data
+-- Links to auth.users via user_id (which matches auth.users.id)
+CREATE TABLE IF NOT EXISTS profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Create sessions table
-CREATE TABLE IF NOT EXISTS sessions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  token TEXT UNIQUE NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW(),
-  expires_at TIMESTAMPTZ NOT NULL
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Create birthdays table
+-- user_id references auth.users.id (Supabase Auth user ID)
 CREATE TABLE IF NOT EXISTS birthdays (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   birth_date TEXT NOT NULL,
   relationship TEXT NOT NULL,
@@ -30,47 +31,65 @@ CREATE TABLE IF NOT EXISTS birthdays (
   photo_uri TEXT,
   notes TEXT,
   reminders JSONB DEFAULT '[]'::jsonb,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
-CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
-CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_birthdays_user_id ON birthdays(user_id);
 CREATE INDEX IF NOT EXISTS idx_birthdays_created_at ON birthdays(created_at);
 
 -- Enable Row Level Security (RLS)
-ALTER TABLE users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE birthdays ENABLE ROW LEVEL SECURITY;
 
--- RLS Policies for users table
-CREATE POLICY "Users can read own data" ON users
-  FOR SELECT USING (true);
+-- Drop existing trigger and function if they exist
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+DROP FUNCTION IF EXISTS public.handle_new_user();
 
-CREATE POLICY "Users can insert own data" ON users
-  FOR INSERT WITH CHECK (true);
+-- Function to automatically create profile on user signup
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+  INSERT INTO public.profiles (id, name)
+  VALUES (
+    NEW.id,
+    COALESCE(NEW.raw_user_meta_data->>'name', 'User')
+  )
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- RLS Policies for sessions table
-CREATE POLICY "Sessions are readable by anyone" ON sessions
-  FOR SELECT USING (true);
+-- Trigger to create profile when user signs up
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
-CREATE POLICY "Sessions can be created by anyone" ON sessions
-  FOR INSERT WITH CHECK (true);
+-- Drop existing policies if they exist
+DROP POLICY IF EXISTS "Users can read own profile" ON profiles;
+DROP POLICY IF EXISTS "Users can update own profile" ON profiles;
+DROP POLICY IF EXISTS "Users can read own birthdays" ON birthdays;
+DROP POLICY IF EXISTS "Users can insert own birthdays" ON birthdays;
+DROP POLICY IF EXISTS "Users can update own birthdays" ON birthdays;
+DROP POLICY IF EXISTS "Users can delete own birthdays" ON birthdays;
 
-CREATE POLICY "Sessions can be deleted by anyone" ON sessions
-  FOR DELETE USING (true);
+-- RLS Policies for profiles table
+CREATE POLICY "Users can read own profile" ON profiles
+  FOR SELECT USING (auth.uid() = id);
+
+CREATE POLICY "Users can update own profile" ON profiles
+  FOR UPDATE USING (auth.uid() = id);
 
 -- RLS Policies for birthdays table
 CREATE POLICY "Users can read own birthdays" ON birthdays
-  FOR SELECT USING (true);
+  FOR SELECT USING (auth.uid() = user_id);
 
 CREATE POLICY "Users can insert own birthdays" ON birthdays
-  FOR INSERT WITH CHECK (true);
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
 
 CREATE POLICY "Users can update own birthdays" ON birthdays
-  FOR UPDATE USING (true);
+  FOR UPDATE USING (auth.uid() = user_id);
 
 CREATE POLICY "Users can delete own birthdays" ON birthdays
-  FOR DELETE USING (true);
+  FOR DELETE USING (auth.uid() = user_id);

@@ -1,58 +1,212 @@
 import createContextHook from '@nkzw/create-context-hook';
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Birthday } from '@/types/birthday';
 import { scheduleAllNotifications, cancelNotifications } from '@/utils/notifications';
-import { trpc } from '@/lib/trpc';
+import { supabase } from '@/lib/supabase';
 import { useAuth } from './auth-context';
+import { safeParseDate } from '@/utils/date';
 
 export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
   const [birthdays, setBirthdays] = useState<Birthday[]>([]);
-  const queryClient = useQueryClient();
-  const { isAuthenticated } = useAuth();
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const { isAuthenticated, user } = useAuth();
 
-  const birthdaysQuery = trpc.birthdays.getAll.useQuery(undefined, {
-    enabled: isAuthenticated,
-    retry: false,
-  });
-
-  const createMutation = trpc.birthdays.create.useMutation({
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [['birthdays', 'getAll']] });
-    },
-  });
-
-  const updateMutation = trpc.birthdays.update.useMutation({
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [['birthdays', 'getAll']] });
-    },
-  });
-
-  const deleteMutation = trpc.birthdays.delete.useMutation({
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [['birthdays', 'getAll']] });
-    },
-  });
-
-  useEffect(() => {
-    if (birthdaysQuery.data) {
-      setBirthdays(birthdaysQuery.data as Birthday[]);
+  // Fetch birthdays from Supabase
+  const fetchBirthdays = async () => {
+    if (!isAuthenticated || !user) {
+      setBirthdays([]);
+      return;
     }
-  }, [birthdaysQuery.data]);
+
+    setIsLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('birthdays')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('[Birthdays] Failed to fetch:', error);
+        return;
+      }
+
+      const formattedBirthdays = (data || []).map((b: any) => ({
+        id: b.id,
+        name: b.name,
+        birthDate: b.birth_date,
+        relationship: b.relationship,
+        customRelationship: b.custom_relationship,
+        photoUri: b.photo_uri,
+        notes: b.notes,
+        reminders: b.reminders || [],
+        createdAt: b.created_at,
+      }));
+
+      setBirthdays(formattedBirthdays);
+    } catch (error) {
+      console.error('[Birthdays] Error fetching:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Initial load and reload on auth changes
+  useEffect(() => {
+    fetchBirthdays();
+  }, [isAuthenticated, user?.id]);
+
+  // Subscribe to realtime changes for cross-device sync
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+
+    const channel = supabase
+      .channel(`birthdays-changes-${user.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'birthdays',
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          // Refetch fresh data when changes occur
+          fetchBirthdays();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [isAuthenticated, user?.id]);
 
   const addBirthday = async (birthday: Omit<Birthday, 'id' | 'createdAt'>) => {
-    const newBirthday = await createMutation.mutateAsync(birthday);
-    scheduleAllNotifications(newBirthday as Birthday);
+    if (!user) throw new Error('Not authenticated');
+
+    setIsSaving(true);
+    try {
+      const { data, error } = await supabase
+        .from('birthdays')
+        .insert({
+          user_id: user.id,
+          name: birthday.name,
+          birth_date: birthday.birthDate,
+          relationship: birthday.relationship,
+          custom_relationship: birthday.customRelationship,
+          photo_uri: birthday.photoUri,
+          notes: birthday.notes,
+          reminders: birthday.reminders || [],
+        })
+        .select()
+        .single();
+
+      if (error) {
+        throw error;
+      }
+
+      const newBirthday: Birthday = {
+        id: data.id,
+        name: data.name,
+        birthDate: data.birth_date,
+        relationship: data.relationship,
+        customRelationship: data.custom_relationship,
+        photoUri: data.photo_uri,
+        notes: data.notes,
+        reminders: data.reminders || [],
+        createdAt: data.created_at,
+      };
+
+      scheduleAllNotifications(newBirthday);
+      
+      // Refetch all data to get fresh state
+      await fetchBirthdays();
+    } catch (error: any) {
+      console.error('[Birthdays] Failed to create:', error);
+      throw error;
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const updateBirthday = async (id: string, updates: Partial<Birthday>) => {
-    const updatedBirthday = await updateMutation.mutateAsync({ id, data: updates });
-    scheduleAllNotifications(updatedBirthday as Birthday);
+    if (!user) throw new Error('Not authenticated');
+
+    setIsSaving(true);
+    try {
+      const updateData: Record<string, any> = {};
+      if (updates.name !== undefined) updateData.name = updates.name;
+      if (updates.birthDate !== undefined) updateData.birth_date = updates.birthDate;
+      if (updates.relationship !== undefined) updateData.relationship = updates.relationship;
+      if (updates.customRelationship !== undefined) updateData.custom_relationship = updates.customRelationship;
+      if (updates.photoUri !== undefined) updateData.photo_uri = updates.photoUri;
+      if (updates.notes !== undefined) updateData.notes = updates.notes;
+      if (updates.reminders !== undefined) updateData.reminders = updates.reminders;
+      updateData.updated_at = new Date().toISOString();
+
+      const { data, error } = await supabase
+        .from('birthdays')
+        .update(updateData)
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .select()
+        .single();
+
+      if (error) {
+        throw error;
+      }
+
+      const updatedBirthday: Birthday = {
+        id: data.id,
+        name: data.name,
+        birthDate: data.birth_date,
+        relationship: data.relationship,
+        customRelationship: data.custom_relationship,
+        photoUri: data.photo_uri,
+        notes: data.notes,
+        reminders: data.reminders || [],
+        createdAt: data.created_at,
+      };
+
+      scheduleAllNotifications(updatedBirthday);
+      
+      // Refetch all data to get fresh state
+      await fetchBirthdays();
+    } catch (error: any) {
+      console.error('[Birthdays] Failed to update:', error);
+      throw error;
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const deleteBirthday = async (id: string) => {
-    await deleteMutation.mutateAsync({ id });
-    cancelNotifications(id);
+    if (!user) throw new Error('Not authenticated');
+
+    setIsSaving(true);
+    try {
+      const { error } = await supabase
+        .from('birthdays')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', user.id);
+
+      if (error) {
+        throw error;
+      }
+
+      cancelNotifications(id);
+      
+      // Refetch all data to get fresh state
+      await fetchBirthdays();
+    } catch (error: any) {
+      console.error('[Birthdays] Failed to delete:', error);
+      throw error;
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const getSortedBirthdays = () => {
@@ -61,15 +215,9 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
 
     return [...birthdays]
       .map((birthday) => {
-        if (!birthday.birthDate) {
-          return {
-            ...birthday,
-            nextBirthday: now,
-            daysUntil: 999,
-          };
-        }
-        const birthDate = new Date(birthday.birthDate);
-        if (isNaN(birthDate.getTime())) {
+        const birthDate = safeParseDate(birthday.birthDate);
+        
+        if (!birthDate) {
           console.error('[Birthdays] Invalid date for:', birthday.name, birthday.birthDate);
           return {
             ...birthday,
@@ -77,6 +225,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
             daysUntil: 999,
           };
         }
+
         const nextBirthday = new Date(
           currentYear,
           birthDate.getMonth(),
@@ -106,7 +255,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
     updateBirthday,
     deleteBirthday,
     getSortedBirthdays,
-    isLoading: birthdaysQuery.isLoading,
-    isSaving: createMutation.isPending || updateMutation.isPending || deleteMutation.isPending,
+    isLoading,
+    isSaving,
   };
 });

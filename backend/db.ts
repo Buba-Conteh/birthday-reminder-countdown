@@ -2,27 +2,49 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 let supabase: SupabaseClient | null = null;
 
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL!;
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
+function checkEnvVars() {
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  
+  if (!url || !key) {
+    const missing = [];
+    if (!url) missing.push('EXPO_PUBLIC_SUPABASE_URL');
+    if (!key) missing.push('EXPO_PUBLIC_SUPABASE_ANON_KEY');
+    
+    const message = `Supabase configuration missing: ${missing.join(', ')}. Please ensure these are set in your environment variables.`;
+    console.error(message);
+    throw new Error(message);
+  }
+  return { url, key };
+}
 
 export function getSupabase(): SupabaseClient {
   if (supabase) return supabase;
 
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new Error('Supabase credentials not configured');
-  }
+  const { url, key } = checkEnvVars();
 
-  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  supabase = createClient(url, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
     },
   });
 
-  console.log('[Supabase] Connected successfully');
   return supabase;
 }
 
 export async function initDatabase() {
-  console.log('[Supabase] Database initialization - tables should be created via Supabase Dashboard');
+  try {
+    const supabase = getSupabase();
+    // Simple check to verify connection and table existence
+    const { error } = await supabase.from('users').select('id').limit(1);
+    
+    if (error) {
+      console.warn('[Supabase] Warning: Could not query "users" table. Check if tables exist and RLS policies are set.', error.message);
+    } else {
+      console.log('[Supabase] Database connection verified');
+    }
+  } catch (error: any) {
+    console.error('[Supabase] Failed to initialize:', error.message);
+  }
 }

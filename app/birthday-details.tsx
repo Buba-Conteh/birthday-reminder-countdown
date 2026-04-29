@@ -13,6 +13,7 @@ import {
 import Colors from '@/constants/colors';
 import { useBirthdays } from '@/contexts/birthdays-context';
 import { useSubscription } from '@/contexts/subscription-context';
+import { safeParseDate, formatDateSafe } from '@/utils/date';
 import AISuggestions from '@/components/ai-suggestions';
 
 export default function BirthdayDetailsScreen() {
@@ -31,7 +32,16 @@ export default function BirthdayDetailsScreen() {
     );
   }
 
-  const birthDate = new Date(birthday.birthDate);
+  const birthDate = safeParseDate(birthday.birthDate);
+
+  if (!birthDate) {
+     return (
+      <View style={styles.container}>
+        <Text style={styles.errorText}>Invalid birthday date</Text>
+      </View>
+    );
+  }
+
   const currentYear = new Date().getFullYear();
   const age = currentYear - birthDate.getFullYear();
 
@@ -85,14 +95,6 @@ export default function BirthdayDetailsScreen() {
     );
   };
 
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
   return (
     <View style={styles.container}>
       <ScrollView
@@ -132,7 +134,7 @@ export default function BirthdayDetailsScreen() {
           <View style={styles.infoCard}>
             <Calendar size={24} color={Colors.primary} />
             <Text style={styles.infoLabel}>Birth Date</Text>
-            <Text style={styles.infoValue}>{formatDate(birthDate)}</Text>
+            <Text style={styles.infoValue}>{formatDateSafe(birthDate, 'MMMM d, yyyy')}</Text>
           </View>
 
           <View style={styles.infoCard}>

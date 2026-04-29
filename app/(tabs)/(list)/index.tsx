@@ -32,6 +32,8 @@ import Colors from '@/constants/colors';
 import { useBirthdays } from '@/contexts/birthdays-context';
 import { useSubscription } from '@/contexts/subscription-context';
 
+import { safeParseDate } from '@/utils/date';
+
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -49,8 +51,8 @@ export default function HomeScreen() {
   }, []);
 
   const calculateAge = (birthDateString: string, nextBirthday: Date) => {
-    const birthDate = new Date(birthDateString);
-    if (isNaN(birthDate.getTime())) return 0;
+    const birthDate = safeParseDate(birthDateString);
+    if (!birthDate) return 0;
     let age = nextBirthday.getFullYear() - birthDate.getFullYear();
     return age;
   };

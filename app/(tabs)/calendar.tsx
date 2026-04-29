@@ -14,6 +14,8 @@ import Colors from '@/constants/colors';
 import { useBirthdays } from '@/contexts/birthdays-context';
 import { Birthday } from '@/types/birthday';
 
+import { safeParseDate } from '@/utils/date';
+
 export default function CalendarScreen() {
   const router = useRouter();
   const { birthdays } = useBirthdays();
@@ -38,7 +40,9 @@ export default function CalendarScreen() {
     };
 
     birthdays.forEach((birthday) => {
-      const birthDate = new Date(birthday.birthDate);
+      const birthDate = safeParseDate(birthday.birthDate);
+      if (!birthDate) return;
+
       const thisYear = new Date().getFullYear();
       
       for (let year = thisYear - 1; year <= thisYear + 1; year++) {
@@ -73,7 +77,9 @@ export default function CalendarScreen() {
     const [, month, day] = date.split('-').map(Number);
     
     return birthdays.filter((birthday) => {
-      const birthDate = new Date(birthday.birthDate);
+      const birthDate = safeParseDate(birthday.birthDate);
+      if (!birthDate) return false;
+      
       return (
         birthDate.getMonth() + 1 === month &&
         birthDate.getDate() === day
@@ -99,7 +105,9 @@ export default function CalendarScreen() {
   };
 
   const calculateAge = (birthDateString: string, forDate: string) => {
-    const birthDate = new Date(birthDateString);
+    const birthDate = safeParseDate(birthDateString);
+    if (!birthDate) return 0;
+    
     const targetDate = new Date(forDate);
     let age = targetDate.getFullYear() - birthDate.getFullYear();
     const monthDiff = targetDate.getMonth() - birthDate.getMonth();

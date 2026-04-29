@@ -4,6 +4,7 @@ import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ActivityIndicator, View, StyleSheet } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BirthdaysProvider } from "@/contexts/birthdays-context";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { SubscriptionProvider } from "@/contexts/subscription-context";
@@ -24,14 +25,18 @@ function RootLayoutNav() {
   const navigationState = useRootNavigationState();
 
   useEffect(() => {
-    if (isLoading || !navigationState?.key) return;
+    if (isLoading) return;
 
     const inAuthGroup = segments[0] === 'auth';
 
     if (!isAuthenticated && !inAuthGroup) {
-      router.replace('/auth');
+      if (navigationState?.key) {
+        router.replace('/auth');
+      }
     } else if (isAuthenticated && inAuthGroup) {
-      router.replace('/');
+      if (navigationState?.key) {
+        router.replace('/');
+      }
     }
   }, [isAuthenticated, isLoading, segments, router, navigationState]);
 
@@ -98,23 +103,28 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <trpc.Provider client={trpcClient} queryClient={queryClient}>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <SubscriptionProvider>
-            <BirthdaysProvider>
-              <GestureHandlerRootView>
-                <RootLayoutNav />
-              </GestureHandlerRootView>
-            </BirthdaysProvider>
-          </SubscriptionProvider>
-        </AuthProvider>
-      </QueryClientProvider>
-    </trpc.Provider>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={styles.root}>
+        <trpc.Provider client={trpcClient} queryClient={queryClient}>
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>
+              <SubscriptionProvider>
+                <BirthdaysProvider>
+                  <RootLayoutNav />
+                </BirthdaysProvider>
+              </SubscriptionProvider>
+            </AuthProvider>
+          </QueryClientProvider>
+        </trpc.Provider>
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',

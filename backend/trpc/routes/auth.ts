@@ -15,11 +15,16 @@ export const authRouter = createTRPCRouter({
     .mutation(async ({ input }) => {
       const supabase = getSupabase();
 
-      const { data: existingUsers } = await supabase
+      const { data: existingUsers, error: checkError } = await supabase
         .from('users')
         .select('id')
         .eq('email', input.email)
         .limit(1);
+
+      if (checkError) {
+        console.error('[Auth] Error checking existing user:', checkError);
+        throw new Error('Database error during registration');
+      }
 
       if (existingUsers && existingUsers.length > 0) {
         throw new Error('Email already registered');

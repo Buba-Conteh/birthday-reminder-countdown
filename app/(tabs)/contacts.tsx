@@ -19,6 +19,8 @@ import Colors from '@/constants/colors';
 import { useBirthdays } from '@/contexts/birthdays-context';
 import { RelationshipType } from '@/types/birthday';
 
+import { formatDateSafe } from '@/utils/date';
+
 const SWIPE_THRESHOLD = 60;
 const ACTION_WIDTH = 80;
 
@@ -103,14 +105,7 @@ export default function ContactsScreen() {
   };
 
   const formatDate = (dateString: string) => {
-    if (!dateString) return 'No date';
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) return 'Invalid date';
-    return date.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
+    return formatDateSafe(dateString, 'MMM d, yyyy');
   };
 
   const SwipeableRow = ({ item }: { item: typeof birthdays[0] }) => {

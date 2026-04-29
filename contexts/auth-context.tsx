@@ -1,10 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { trpc } from '@/lib/trpc';
-
-const TOKEN_KEY = 'auth_token';
+import { supabase } from '@/lib/supabase';
+import type { User as SupabaseUser, Session } from '@supabase/supabase-js';
 
 interface User {
   id: string;
@@ -13,90 +10,172 @@ interface User {
 }
 
 export const [AuthProvider, useAuth] = createContextHook(() => {
-  const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const queryClient = useQueryClient();
+  const [session, setSession] = useState<Session | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [registerError, setRegisterError] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
-  const tokenQuery = useQuery({
-    queryKey: ['auth_token'],
-    queryFn: async () => {
-      const stored = await AsyncStorage.getItem(TOKEN_KEY);
-      return stored;
-    },
-  });
-
-  const userQuery = trpc.auth.getUser.useQuery(undefined, {
-    enabled: !!token,
-    retry: false,
-  });
-
+  // Load initial session
   useEffect(() => {
-    if (tokenQuery.data) {
-      setToken(tokenQuery.data);
-    }
-  }, [tokenQuery.data]);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      loadUserProfile(session?.user);
+      setIsLoading(false);
+    });
 
-  useEffect(() => {
-    if (userQuery.data) {
-      setUser(userQuery.data);
-    } else if (userQuery.error) {
-      setToken(null);
+    // Listen for auth changes
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      loadUserProfile(session?.user);
+      setIsLoading(false);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Load user profile from profiles table
+  const loadUserProfile = async (authUser: SupabaseUser | null) => {
+    if (!authUser) {
       setUser(null);
-      AsyncStorage.removeItem(TOKEN_KEY);
+      return;
     }
-  }, [userQuery.data, userQuery.error]);
 
-  const registerMutation = trpc.auth.register.useMutation({
-    onSuccess: async (data) => {
-      await AsyncStorage.setItem(TOKEN_KEY, data.token);
-      setToken(data.token);
-      setUser(data.user);
-      queryClient.invalidateQueries({ queryKey: ['auth_token'] });
-    },
-  });
+    try {
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('name')
+        .eq('id', authUser.id)
+        .single();
 
-  const loginMutation = trpc.auth.login.useMutation({
-    onSuccess: async (data) => {
-      await AsyncStorage.setItem(TOKEN_KEY, data.token);
-      setToken(data.token);
-      setUser(data.user);
-      queryClient.invalidateQueries({ queryKey: ['auth_token'] });
-    },
-  });
+      if (error) {
+        console.error('[Auth] Error loading profile:', error);
+        // Fallback to email if profile not found
+        setUser({
+          id: authUser.id,
+          email: authUser.email || '',
+          name: authUser.email?.split('@')[0] || 'User',
+        });
+        return;
+      }
 
-  const logoutMutation = trpc.auth.logout.useMutation({
-    onSuccess: async () => {
-      await AsyncStorage.removeItem(TOKEN_KEY);
-      setToken(null);
-      setUser(null);
-      queryClient.clear();
-    },
-  });
-
-  const register = (email: string, password: string, name: string) => {
-    return registerMutation.mutateAsync({ email, password, name });
+      setUser({
+        id: authUser.id,
+        email: authUser.email || '',
+        name: profile?.name || authUser.email?.split('@')[0] || 'User',
+      });
+    } catch (error: any) {
+      console.error('[Auth] Error loading profile:', error);
+      setUser({
+        id: authUser.id,
+        email: authUser.email || '',
+        name: authUser.email?.split('@')[0] || 'User',
+      });
+    }
   };
 
-  const login = (email: string, password: string) => {
-    return loginMutation.mutateAsync({ email, password });
+  const register = async (email: string, password: string, name: string) => {
+    setIsRegistering(true);
+    setRegisterError(null);
+
+    try {
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            name,
+          },
+        },
+      });
+
+      if (authError) {
+        throw authError;
+      }
+
+      if (!authData.user) {
+        throw new Error('Failed to create user');
+      }
+
+      // Update profile with name (in case trigger didn't work)
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ name })
+        .eq('id', authData.user.id);
+
+      if (profileError) {
+        console.warn('[Auth] Could not update profile:', profileError);
+      }
+
+      // Profile will be loaded via onAuthStateChange
+    } catch (error: any) {
+      const errorMessage = error.message || 'Failed to register';
+      setRegisterError(errorMessage);
+      throw new Error(errorMessage);
+    } finally {
+      setIsRegistering(false);
+    }
   };
 
-  const logout = () => {
-    return logoutMutation.mutateAsync();
+  const login = async (email: string, password: string) => {
+    setIsLoggingIn(true);
+    setLoginError(null);
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      // Session and user will be loaded via onAuthStateChange
+    } catch (error: any) {
+      const errorMessage = error.message || 'Invalid email or password';
+      setLoginError(errorMessage);
+      throw new Error(errorMessage);
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const logout = async () => {
+    setIsLoggingOut(true);
+
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        throw error;
+      }
+
+      setUser(null);
+      setSession(null);
+    } catch (error: any) {
+      console.error('[Auth] Logout error:', error);
+      throw error;
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   return {
-    token,
     user,
-    isAuthenticated: !!token && !!user,
-    isLoading: tokenQuery.isLoading || (!!token && userQuery.isLoading),
+    isAuthenticated: !!session && !!user,
+    isLoading,
     register,
     login,
     logout,
-    isRegistering: registerMutation.isPending,
-    isLoggingIn: loginMutation.isPending,
-    isLoggingOut: logoutMutation.isPending,
-    registerError: registerMutation.error?.message,
-    loginError: loginMutation.error?.message,
+    isRegistering,
+    isLoggingIn,
+    isLoggingOut,
+    registerError,
+    loginError,
   };
 });

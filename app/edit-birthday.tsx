@@ -18,6 +18,8 @@ import Colors from '@/constants/colors';
 import { useBirthdays } from '@/contexts/birthdays-context';
 import { RelationshipType, ReminderTime } from '@/types/birthday';
 
+import { safeParseDate } from '@/utils/date';
+
 const RELATIONSHIPS: RelationshipType[] = [
   'Family',
   'Friend',
@@ -45,7 +47,7 @@ export default function EditBirthdayScreen() {
   useEffect(() => {
     if (birthday) {
       setName(birthday.name);
-      setBirthDate(new Date(birthday.birthDate));
+      setBirthDate(safeParseDate(birthday.birthDate));
       setRelationship(birthday.relationship);
       setCustomRelationship(birthday.customRelationship || '');
       setPhotoUri(birthday.photoUri);
