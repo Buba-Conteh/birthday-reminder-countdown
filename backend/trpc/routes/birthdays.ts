@@ -3,13 +3,13 @@ import { createTRPCRouter, protectedProcedure } from '../create-context';
 import { getSupabase } from '../../db';
 
 const birthdaySchema = z.object({
-  name: z.string().min(1),
-  birthDate: z.string(),
-  relationship: z.string(),
-  customRelationship: z.string().optional(),
-  photoUri: z.string().optional(),
-  notes: z.string().optional(),
-  reminders: z.array(z.string()),
+  name: z.string().min(1).max(100),
+  birthDate: z.string().max(20),
+  relationship: z.string().max(50),
+  customRelationship: z.string().max(50).optional(),
+  photoUri: z.string().max(500).optional(),
+  notes: z.string().max(1000).optional(),
+  reminders: z.array(z.string().max(100)).max(10),
 });
 
 export const birthdaysRouter = createTRPCRouter({

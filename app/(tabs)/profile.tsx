@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,9 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  Linking,
+  Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -15,15 +18,34 @@ import {
   Crown,
   ChevronRight,
   Star,
+  Pencil,
 } from 'lucide-react-native';
 import { useAuth } from '@/contexts/auth-context';
+import { useBirthdays } from '@/contexts/birthdays-context';
 import { useSubscription } from '@/contexts/subscription-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
+import {
+  ANDROID_REVIEW_URL,
+  IOS_REVIEW_URL,
+  PRIVACY_POLICY_URL,
+  TERMS_OF_SERVICE_URL,
+} from '@/constants/legal';
+import { shareExportData } from '@/utils/data-export';
+import { ReviewPrompt } from '@/components/review-prompt';
+import { markReviewPromptShown, markReviewSubmitted } from '@/lib/review-prompt';
+import { supabase } from '@/lib/supabase';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, logout, isLoggingOut } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { user, logout, closeAccount, isLoggingOut } = useAuth();
+  const { birthdays } = useBirthdays();
   const { isPremium } = useSubscription();
+  const [isExporting, setIsExporting] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [showReviewPrompt, setShowReviewPrompt] = useState(false);
+  const tabBarHeight = 56 + Math.max(insets.bottom, 10);
 
   const handleLogout = async () => {
     Alert.alert('Logout', 'Are you sure you want to logout?', [
@@ -46,7 +68,134 @@ export default function ProfileScreen() {
     ]);
   };
 
+  const handleOpenUrl = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      Alert.alert('Error', 'Unable to open link.');
+    }
+  };
+
+  const handleDownloadData = async () => {
+    if (!user) return;
+    setIsExporting(true);
+
+    try {
+      await shareExportData(user, birthdays);
+      Alert.alert(
+        'Data export ready',
+        Platform.OS === 'web'
+          ? 'Your export was copied to the clipboard.'
+          : 'A share sheet opened so you can save or send your data.'
+      );
+    } catch (error) {
+      console.error('[Profile] Data export failed:', error);
+      Alert.alert('Error', 'Failed to prepare your data export. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleCloseAccount = async () => {
+    Alert.alert(
+      'Close account',
+      'This will soft delete your profile and birthday data. You will be signed out and cannot access the account again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Close account',
+          style: 'destructive',
+          onPress: async () => {
+            setIsClosing(true);
+            try {
+              await closeAccount();
+              router.replace('/auth');
+            } catch (error) {
+              console.error('[Profile] Close account failed:', error);
+              Alert.alert('Error', 'Failed to close account. Please try again.');
+            } finally {
+              setIsClosing(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleRateApp = async () => {
+    const storeUrl = Platform.OS === 'ios' ? IOS_REVIEW_URL : ANDROID_REVIEW_URL;
+
+    try {
+      let openedInAppReview = false;
+      try {
+        const storeReview = require('expo-store-review');
+        if (storeReview?.isAvailableAsync && (await storeReview.isAvailableAsync())) {
+          openedInAppReview = true;
+          await storeReview.requestReview();
+        }
+      } catch (error) {
+        console.warn('[Profile] expo-store-review unavailable, using URL fallback.', error);
+      }
+
+      if (!openedInAppReview) {
+        await Linking.openURL(storeUrl);
+      }
+
+      Alert.alert('Thanks for rating!', 'Did you complete a review?', [
+        { text: 'Not yet', style: 'cancel' },
+        {
+          text: 'Yes',
+          onPress: () => {
+            void markReviewSubmitted();
+            setShowReviewPrompt(false);
+          },
+        },
+      ]);
+    } catch (error) {
+      console.error('[Profile] Unable to open rating flow:', error);
+      Alert.alert('Unable to open store', 'Please try again later.');
+    }
+  };
+
+  const handleSubmitFeedback = async ({
+    rating,
+    feedback,
+  }: {
+    rating: number;
+    feedback: string;
+  }) => {
+    if (!user?.id) {
+      throw new Error('You must be signed in to submit feedback.');
+    }
+
+    const { error } = await supabase.from('app_reviews').insert({
+      user_id: user.id,
+      rating,
+      feedback_text: feedback.length > 0 ? feedback : null,
+    });
+
+    if (error) {
+      console.error('[Profile] Failed to submit feedback:', error);
+      throw new Error('Unable to submit feedback right now.');
+    }
+
+    await markReviewSubmitted();
+    setShowReviewPrompt(false);
+    Alert.alert('Thank you!', 'Your feedback was sent successfully.');
+  };
+
+  const handleNotNow = () => {
+    void markReviewPromptShown();
+    setShowReviewPrompt(false);
+  };
+
   const menuItems = [
+    {
+      icon: Pencil,
+      label: 'Edit profile',
+      color: Colors.primary,
+      onPress: () => router.push('/edit-profile'),
+    },
     {
       icon: Crown,
       label: isPremium ? 'Manage Subscription' : 'Upgrade to Premium',
@@ -54,26 +203,50 @@ export default function ProfileScreen() {
       color: Colors.accent,
       onPress: () => router.push('/paywall'),
     },
-    // {
-    //   icon: Settings,
-    //   label: 'Settings',
-    //   onPress: () => {},
-    // },
-    // {
-    //   icon: Mail,
-    //   label: 'Contact Support',
-    //   onPress: () => {},
-    // },
-    // {
-    //   icon: Shield,
-    //   label: 'Privacy Policy',
-    //   onPress: () => {},
-    // },
+    {
+      icon: Star,
+      label: 'Download your data',
+      color: Colors.secondary,
+      onPress: handleDownloadData,
+      disabled: isExporting,
+      value: isExporting ? 'Exporting...' : undefined,
+    },
+    {
+      icon: Star,
+      label: 'Rate this app',
+      color: Colors.accent,
+      onPress: () => setShowReviewPrompt(true),
+    },
+    {
+      icon: Pencil,
+      label: 'Send feedback',
+      color: Colors.primary,
+      onPress: () => setShowReviewPrompt(true),
+    },
+    {
+      icon: User,
+      label: 'Privacy Policy',
+      color: Colors.textLight,
+      onPress: () => handleOpenUrl(PRIVACY_POLICY_URL),
+    },
+    {
+      icon: User,
+      label: 'Terms of Service',
+      color: Colors.textLight,
+      onPress: () => handleOpenUrl(TERMS_OF_SERVICE_URL),
+    },
+    {
+      icon: LogOut,
+      label: 'Close account',
+      color: '#DC2626',
+      onPress: handleCloseAccount,
+      value: isClosing ? 'Closing...' : undefined,
+    },
   ];
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 20 }]}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Profile</Text>
         </View>
@@ -123,8 +296,10 @@ export default function ProfileScreen() {
                 style={[
                   styles.menuItem,
                   index === menuItems.length - 1 && styles.menuItemLast,
+                  item.disabled && styles.menuItemDisabled,
                 ]}
                 onPress={item.onPress}
+                disabled={item.disabled}
               >
                 <View style={[styles.menuIcon, { backgroundColor: `${item.color || Colors.primary}15` }]}>
                   <item.icon size={20} color={item.color || Colors.primary} />
@@ -152,6 +327,13 @@ export default function ProfileScreen() {
         
         <Text style={styles.versionText}>Version 1.0.0</Text>
       </ScrollView>
+      <ReviewPrompt
+        visible={showReviewPrompt}
+        onClose={handleNotNow}
+        onNotNow={handleNotNow}
+        onRateApp={handleRateApp}
+        onSubmitFeedback={handleSubmitFeedback}
+      />
     </SafeAreaView>
   );
 }
@@ -163,7 +345,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 40,
   },
   header: {
     marginBottom: 24,
@@ -284,6 +465,9 @@ const styles = StyleSheet.create({
   },
   menuItemLast: {
     borderBottomWidth: 0,
+  },
+  menuItemDisabled: {
+    opacity: 0.6,
   },
   menuIcon: {
     width: 32,

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Birthday Reminder & Countdown",
     "slug": "birthday-reminder-countdown1",
-    "version": "1.0.0",
+    "version": "1.0.8",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "rork-app",
@@ -16,10 +16,16 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.rork.birthday-reminder-countdown",
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.app.rork.birthday-reminder-countdown"
+        ]
+      },
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Allow $(PRODUCT_NAME) to access your photos",
         "NSCameraUsageDescription": "Allow $(PRODUCT_NAME) to access your camera",
-        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to access your microphone"
+        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to access your microphone",
+        "NSContactsUsageDescription": "Allow $(PRODUCT_NAME) to access your contacts to import birthdays"
       }
     },
     "android": {
@@ -34,7 +40,8 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.SCHEDULE_EXACT_ALARM",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_CONTACTS"
       ]
     },
     "web": {
@@ -49,6 +56,12 @@
       ],
       "expo-font",
       "expo-web-browser",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Allow $(PRODUCT_NAME) to access your contacts to import birthdays"
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -65,6 +78,25 @@
             "./assets/notification_sound.wav"
           ],
           "enableBackgroundRemoteNotifications": false
+        }
+      ],
+      "./plugins/withBirthdayWidget",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "BirthdayWidget",
+              "label": "Next Birthday",
+              "description": "See who has a birthday coming up",
+              "previewImage": "./assets/images/adaptive-icon.png",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000
+            }
+          ]
         }
       ]
     ],

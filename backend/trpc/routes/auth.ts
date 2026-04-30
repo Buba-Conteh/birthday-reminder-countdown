@@ -7,9 +7,9 @@ export const authRouter = createTRPCRouter({
   register: publicProcedure
     .input(
       z.object({
-        email: z.string().email(),
-        password: z.string().min(6),
-        name: z.string().min(1),
+        email: z.string().email().max(254),
+        password: z.string().min(6).max(128),
+        name: z.string().min(1).max(100),
       })
     )
     .mutation(async ({ input }) => {

@@ -5,6 +5,7 @@ import { scheduleAllNotifications, cancelNotifications } from '@/utils/notificat
 import { supabase } from '@/lib/supabase';
 import { useAuth } from './auth-context';
 import { safeParseDate } from '@/utils/date';
+import { syncWidgetData } from '@/utils/widget-data';
 
 export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
   const [birthdays, setBirthdays] = useState<Birthday[]>([]);
@@ -25,6 +26,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
         .from('birthdays')
         .select('*')
         .eq('user_id', user.id)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -42,9 +44,12 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
         notes: b.notes,
         reminders: b.reminders || [],
         createdAt: b.created_at,
+        wishedAt: b.wished_at ?? undefined,
+        yearUnknown: b.year_unknown ?? false,
       }));
 
       setBirthdays(formattedBirthdays);
+      syncWidgetData(formattedBirthdays).catch(() => {});
     } catch (error) {
       console.error('[Birthdays] Error fetching:', error);
     } finally {
@@ -99,6 +104,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
           photo_uri: birthday.photoUri,
           notes: birthday.notes,
           reminders: birthday.reminders || [],
+          year_unknown: birthday.yearUnknown ?? false,
         })
         .select()
         .single();
@@ -117,6 +123,8 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
         notes: data.notes,
         reminders: data.reminders || [],
         createdAt: data.created_at,
+        wishedAt: data.wished_at ?? undefined,
+        yearUnknown: data.year_unknown ?? false,
       };
 
       scheduleAllNotifications(newBirthday);
@@ -144,6 +152,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
       if (updates.photoUri !== undefined) updateData.photo_uri = updates.photoUri;
       if (updates.notes !== undefined) updateData.notes = updates.notes;
       if (updates.reminders !== undefined) updateData.reminders = updates.reminders;
+      if (updates.yearUnknown !== undefined) updateData.year_unknown = updates.yearUnknown;
       updateData.updated_at = new Date().toISOString();
 
       const { data, error } = await supabase
@@ -168,6 +177,8 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
         notes: data.notes,
         reminders: data.reminders || [],
         createdAt: data.created_at,
+        wishedAt: data.wished_at ?? undefined,
+        yearUnknown: data.year_unknown ?? false,
       };
 
       scheduleAllNotifications(updatedBirthday);
@@ -189,9 +200,10 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
     try {
       const { error } = await supabase
         .from('birthdays')
-        .delete()
+        .update({ deleted_at: new Date().toISOString() })
         .eq('id', id)
-        .eq('user_id', user.id);
+        .eq('user_id', user.id)
+        .is('deleted_at', null);
 
       if (error) {
         throw error;
@@ -207,6 +219,28 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const markWished = async (id: string) => {
+    if (!user) throw new Error('Not authenticated');
+
+    const wishedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from('birthdays')
+      .update({ wished_at: wishedAt })
+      .eq('id', id)
+      .eq('user_id', user.id);
+
+    if (error) {
+      console.error('[Birthdays] Failed to mark wished:', error);
+      throw error;
+    }
+
+    setBirthdays(prev => {
+      const next = prev.map(b => (b.id === id ? { ...b, wishedAt } : b));
+      syncWidgetData(next).catch(() => {});
+      return next;
+    });
   };
 
   const getSortedBirthdays = () => {
@@ -254,6 +288,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
     addBirthday,
     updateBirthday,
     deleteBirthday,
+    markWished,
     getSortedBirthdays,
     isLoading,
     isSaving,

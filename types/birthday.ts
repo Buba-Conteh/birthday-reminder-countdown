@@ -12,4 +12,6 @@ export interface Birthday {
   notes?: string;
   createdAt: string;
   reminders: ReminderTime[];
+  wishedAt?: string;
+  yearUnknown: boolean;
 }

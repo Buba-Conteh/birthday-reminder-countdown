@@ -1,7 +1,9 @@
 import createContextHook from '@nkzw/create-context-hook';
+import { useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import Purchases, { PurchasesPackage } from 'react-native-purchases';
 import { Platform } from 'react-native';
+import { supabase } from '@/lib/supabase';
 
 // Check if RevenueCat API keys are configured
 const isRevenueCatAvailable = () => {
@@ -103,9 +105,39 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
     },
   });
 
-  const isPremium = customerInfoQuery.data?.entitlements.active['premium'] !== undefined;
+  const isPremium = customerInfoQuery.data?.entitlements?.active?.['premium'] !== undefined;
   const isLoading = customerInfoQuery.isLoading;
   const offerings = offeringsQuery.data;
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !isRevenueCatAvailable()) return;
+    if (!customerInfoQuery.isSuccess) return;
+
+    const premium = isPremium;
+
+    const syncPremiumStatus = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const userId = session?.user?.id;
+        if (!userId) return;
+
+        const { error } = await supabase
+          .from('profiles')
+          .update({ is_premium: premium })
+          .eq('id', userId);
+
+        if (error) {
+          console.warn('[Subscription] Failed to sync premium status:', error.message);
+        }
+      } catch (error: any) {
+        if (__DEV__) {
+          console.error('[Subscription] Premium sync failed:', error);
+        }
+      }
+    };
+
+    void syncPremiumStatus();
+  }, [isPremium, customerInfoQuery.isSuccess]);
 
   return {
     isPremium,

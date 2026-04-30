@@ -6,6 +6,8 @@ import Colors from '@/constants/colors';
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  // Use safe area bottom inset to avoid system navigation gestures
+  // Minimum 10px on iOS, but respect Android gesture navigation area
   const bottom = Math.max(insets.bottom, 10);
   const baseHeight = 56; // icon+label area
 
@@ -23,10 +25,18 @@ export default function TabsLayout() {
           height: baseHeight + bottom,
           paddingTop: 8,
           paddingBottom: bottom,
+          elevation: 8,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.1,
+          shadowRadius: 8,
         },
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '600' as const,
+        },
+        tabBarItemStyle: {
+          paddingBottom: 4,
         },
       }}
     >

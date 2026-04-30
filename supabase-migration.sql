@@ -15,9 +15,14 @@ DROP TABLE IF EXISTS users CASCADE;
 CREATE TABLE IF NOT EXISTS profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
+  policy_accepted BOOLEAN NOT NULL DEFAULT FALSE,
+  is_premium BOOLEAN NOT NULL DEFAULT FALSE,
+  deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_premium BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Create birthdays table
 -- user_id references auth.users.id (Supabase Auth user ID)
@@ -31,9 +36,18 @@ CREATE TABLE IF NOT EXISTS birthdays (
   photo_uri TEXT,
   notes TEXT,
   reminders JSONB DEFAULT '[]'::jsonb,
+  deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Phase 1: wish tracking
+ALTER TABLE birthdays
+  ADD COLUMN IF NOT EXISTS wished_at TIMESTAMPTZ DEFAULT NULL;
+
+-- Phase 2: year-unknown birthday support
+ALTER TABLE birthdays
+  ADD COLUMN IF NOT EXISTS year_unknown BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Create indexes for better performance
 CREATE INDEX IF NOT EXISTS idx_birthdays_user_id ON birthdays(user_id);
@@ -76,20 +90,20 @@ DROP POLICY IF EXISTS "Users can delete own birthdays" ON birthdays;
 
 -- RLS Policies for profiles table
 CREATE POLICY "Users can read own profile" ON profiles
-  FOR SELECT USING (auth.uid() = id);
+  FOR SELECT USING (auth.uid() = id AND deleted_at IS NULL);
 
 CREATE POLICY "Users can update own profile" ON profiles
-  FOR UPDATE USING (auth.uid() = id);
+  FOR UPDATE USING (auth.uid() = id AND deleted_at IS NULL);
 
 -- RLS Policies for birthdays table
 CREATE POLICY "Users can read own birthdays" ON birthdays
-  FOR SELECT USING (auth.uid() = user_id);
+  FOR SELECT USING (auth.uid() = user_id AND deleted_at IS NULL);
 
 CREATE POLICY "Users can insert own birthdays" ON birthdays
   FOR INSERT WITH CHECK (auth.uid() = user_id);
 
 CREATE POLICY "Users can update own birthdays" ON birthdays
-  FOR UPDATE USING (auth.uid() = user_id);
+  FOR UPDATE USING (auth.uid() = user_id AND deleted_at IS NULL);
 
 CREATE POLICY "Users can delete own birthdays" ON birthdays
-  FOR DELETE USING (auth.uid() = user_id);
+  FOR DELETE USING (auth.uid() = user_id AND deleted_at IS NULL);

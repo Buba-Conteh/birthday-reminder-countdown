@@ -14,7 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
 import { useBirthdays } from '@/contexts/birthdays-context';
 import { RelationshipType } from '@/types/birthday';
@@ -26,7 +26,9 @@ const ACTION_WIDTH = 80;
 
 export default function ContactsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { birthdays, deleteBirthday } = useBirthdays();
+  const tabBarHeight = 56 + Math.max(insets.bottom, 10);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedFilters, setSelectedFilters] = useState<RelationshipType[]>([]);
   const [showFilters, setShowFilters] = useState<boolean>(false);
@@ -320,7 +322,7 @@ export default function ContactsScreen() {
             <Text style={styles.sectionHeaderText}>{title}</Text>
           </View>
         )}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: tabBarHeight + 20 }]}
         stickySectionHeadersEnabled
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={

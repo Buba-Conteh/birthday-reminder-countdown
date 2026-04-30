@@ -12,5 +12,9 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+    // Refresh token before it expires (refresh 15 seconds before expiry)
+    storageKey: 'supabase.auth.token',
+    // Better session persistence
+    flowType: 'pkce',
   },
 });

@@ -14,7 +14,7 @@ import { Birthday } from '@/types/birthday';
 
 interface AISuggestionsProps {
   birthday: Birthday;
-  age: number;
+  age?: number;
 }
 
 interface Suggestions {
@@ -35,7 +35,7 @@ export default function AISuggestions({ birthday, age }: AISuggestionsProps) {
       const prompt = `Generate a personalized birthday message and gift suggestions for someone with the following details:
 
 Name: ${birthday.name}
-Age: Turning ${age}
+${age ? `Age: Turning ${age}` : 'Age: Unknown'}
 Relationship: ${birthday.relationship}${birthday.customRelationship ? ` (${birthday.customRelationship})` : ''}
 ${birthday.notes ? `Additional Notes: ${birthday.notes}` : ''}
 

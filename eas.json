@@ -16,6 +16,12 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "android": {
+        "track": "internal",
+        "serviceAccountKeyPath": "./birthday-project-483519-9aa0586b8396.json"
+      }
+     
+    }
   }
 }

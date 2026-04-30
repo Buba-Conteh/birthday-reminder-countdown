@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Calendar, Cake, Edit2, Heart, Trash2, Sparkles, ChevronRight } from 'lucide-react-native';
 import React from 'react';
@@ -11,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import Colors from '@/constants/colors';
+import { Avatar, RelationshipBadge } from '@/components/birthday';
 import { useBirthdays } from '@/contexts/birthdays-context';
 import { useSubscription } from '@/contexts/subscription-context';
 import { safeParseDate, formatDateSafe } from '@/utils/date';
@@ -42,34 +42,32 @@ export default function BirthdayDetailsScreen() {
     );
   }
 
-  const currentYear = new Date().getFullYear();
-  const age = currentYear - birthDate.getFullYear();
+  const now = new Date();
+  const currentYear = now.getFullYear();
 
   const nextBirthday = new Date(
     currentYear,
     birthDate.getMonth(),
     birthDate.getDate()
   );
-  if (nextBirthday < new Date()) {
+  if (nextBirthday < now) {
     nextBirthday.setFullYear(currentYear + 1);
   }
 
+  // Calculate actual current age
+  let age = now.getFullYear() - birthDate.getFullYear();
+  const monthDiff = now.getMonth() - birthDate.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birthDate.getDate())) {
+    age--;
+  }
+
+  // Age they will be turning on their next birthday
+  const turningAge = age + 1;
+
   const daysUntil = Math.ceil(
-    (nextBirthday.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
+    (nextBirthday.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
   );
 
-  const getRelationshipColor = (relationship: string) => {
-    const colors: Record<string, string> = {
-      Family: Colors.family,
-      Friend: Colors.friend,
-      Colleague: Colors.colleague,
-      Partner: Colors.partner,
-      Other: Colors.other,
-    };
-    return colors[relationship] || Colors.other;
-  };
-
-  const relationshipColor = getRelationshipColor(birthday.relationship);
 
   const handleDelete = () => {
     Alert.alert(
@@ -103,45 +101,29 @@ export default function BirthdayDetailsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          {birthday.photoUri ? (
-            <Image source={{ uri: birthday.photoUri }} style={styles.photo} />
-          ) : (
-            <View
-              style={[
-                styles.photoPlaceholder,
-                { backgroundColor: relationshipColor + '20' },
-              ]}
-            >
-              <Cake size={48} color={relationshipColor} />
-            </View>
-          )}
-
+          <Avatar uri={birthday.photoUri} size={120} />
           <Text style={styles.name}>{birthday.name}</Text>
-
-          <View
-            style={[
-              styles.relationshipBadge,
-              { backgroundColor: relationshipColor + '20' },
-            ]}
-          >
-            <Text style={[styles.relationshipText, { color: relationshipColor }]}>
-              {birthday.customRelationship || birthday.relationship}
-            </Text>
-          </View>
+          <RelationshipBadge relationship={birthday.customRelationship || birthday.relationship} />
         </View>
 
         <View style={styles.infoGrid}>
           <View style={styles.infoCard}>
             <Calendar size={24} color={Colors.primary} />
             <Text style={styles.infoLabel}>Birth Date</Text>
-            <Text style={styles.infoValue}>{formatDateSafe(birthDate, 'MMMM d, yyyy')}</Text>
+            <Text style={styles.infoValue}>
+              {birthday.yearUnknown
+                ? formatDateSafe(birthDate, 'MMMM d')
+                : formatDateSafe(birthDate, 'MMMM d, yyyy')}
+            </Text>
           </View>
 
-          <View style={styles.infoCard}>
-            <Cake size={24} color={Colors.accent} />
-            <Text style={styles.infoLabel}>Turning</Text>
-            <Text style={styles.infoValue}>{age + 1} years</Text>
-          </View>
+          {!birthday.yearUnknown && (
+            <View style={styles.infoCard}>
+              <Cake size={24} color={Colors.accent} />
+              <Text style={styles.infoLabel}>Turning</Text>
+              <Text style={styles.infoValue}>{turningAge} years</Text>
+            </View>
+          )}
 
           <View style={styles.infoCard}>
             <Heart size={24} color="#FF6B9D" />
@@ -168,7 +150,7 @@ export default function BirthdayDetailsScreen() {
         <View style={styles.aiSection}>
           <Text style={styles.sectionTitle}>AI Suggestions</Text>
           {isPremium ? (
-            <AISuggestions birthday={birthday} age={age + 1} />
+            <AISuggestions birthday={birthday} age={birthday.yearUnknown ? undefined : turningAge} />
           ) : (
             <Pressable
               style={styles.premiumCard}
@@ -229,35 +211,13 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     marginBottom: 32,
-  },
-  photo: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    marginBottom: 16,
-  },
-  photoPlaceholder: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+    gap: 12,
   },
   name: {
     fontSize: 28,
     fontWeight: '700' as const,
     color: Colors.text,
     marginBottom: 8,
-  },
-  relationshipBadge: {
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  relationshipText: {
-    fontSize: 14,
-    fontWeight: '600' as const,
   },
   infoGrid: {
     flexDirection: 'row',

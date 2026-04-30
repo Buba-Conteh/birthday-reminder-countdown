@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Calendar as RNCalendar, DateData } from 'react-native-calendars';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/colors';
 import { useBirthdays } from '@/contexts/birthdays-context';
 import { Birthday } from '@/types/birthday';
@@ -18,8 +19,10 @@ import { safeParseDate } from '@/utils/date';
 
 export default function CalendarScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { birthdays } = useBirthdays();
   const [selectedDate, setSelectedDate] = useState<string>('');
+  const tabBarHeight = 56 + Math.max(insets.bottom, 10);
 
   const markedDates = useMemo(() => {
     const marked: Record<string, any> = {};
@@ -119,6 +122,7 @@ export default function CalendarScreen() {
       age--;
     }
     
+    // Return the age they will be turning on that date
     return age + 1;
   };
 
@@ -174,7 +178,11 @@ export default function CalendarScreen() {
 
       <View style={styles.divider} />
 
-      <ScrollView style={styles.detailsContainer} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.detailsContainer} 
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 20 }}
+        showsVerticalScrollIndicator={false}
+      >
         {selectedDate ? (
           <>
             <Text style={styles.selectedDateText}>
@@ -303,7 +311,6 @@ const styles = StyleSheet.create({
   },
   birthdaysList: {
     gap: 12,
-    paddingBottom: 100,
   },
   birthdayCard: {
     flexDirection: 'row',
