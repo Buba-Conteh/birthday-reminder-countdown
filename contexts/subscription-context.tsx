@@ -4,11 +4,13 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import Purchases, { PurchasesPackage } from 'react-native-purchases';
 import { Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from './auth-context';
+import { useTestRevenueCat } from '@/lib/revenuecat';
 
-// Check if RevenueCat API keys are configured
+// Mirrors the key-selection logic in lib/revenuecat.ts so availability checks stay in sync.
 const isRevenueCatAvailable = () => {
   if (Platform.OS === 'web') return false;
-  if (__DEV__) {
+  if (useTestRevenueCat) {
     return !!process.env.EXPO_PUBLIC_REVENUECAT_TEST_API_KEY;
   }
   return !!(
@@ -18,6 +20,7 @@ const isRevenueCatAvailable = () => {
 };
 
 export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
+  const { user } = useAuth();
   const customerInfoQuery = useQuery({
     queryKey: ['customerInfo'],
     queryFn: async () => {
@@ -105,7 +108,10 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
     },
   });
 
-  const isPremium = customerInfoQuery.data?.entitlements?.active?.['premium'] !== undefined;
+  const isPremiumFromRevenueCat = customerInfoQuery.data?.entitlements?.active?.['premium'] !== undefined;
+  // When RevenueCat is configured, trust it exclusively.
+  // When it's not configured (no API keys), fall back to the is_premium flag set in Supabase.
+  const isPremium = isRevenueCatAvailable() ? isPremiumFromRevenueCat : (user?.isPremium ?? false);
   const isLoading = customerInfoQuery.isLoading;
   const offerings = offeringsQuery.data;
 
@@ -113,7 +119,7 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
     if (Platform.OS === 'web' || !isRevenueCatAvailable()) return;
     if (!customerInfoQuery.isSuccess) return;
 
-    const premium = isPremium;
+    const premium = isPremiumFromRevenueCat;
 
     const syncPremiumStatus = async () => {
       try {
@@ -137,7 +143,7 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
     };
 
     void syncPremiumStatus();
-  }, [isPremium, customerInfoQuery.isSuccess]);
+  }, [isPremiumFromRevenueCat, customerInfoQuery.isSuccess]);
 
   return {
     isPremium,

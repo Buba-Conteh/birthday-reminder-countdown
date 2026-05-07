@@ -49,6 +49,10 @@ ALTER TABLE birthdays
 ALTER TABLE birthdays
   ADD COLUMN IF NOT EXISTS year_unknown BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- Phase 3: saved gift ideas per birthday
+ALTER TABLE birthdays
+  ADD COLUMN IF NOT EXISTS saved_gifts JSONB NOT NULL DEFAULT '[]'::jsonb;
+
 -- Create indexes for better performance
 CREATE INDEX IF NOT EXISTS idx_birthdays_user_id ON birthdays(user_id);
 CREATE INDEX IF NOT EXISTS idx_birthdays_created_at ON birthdays(created_at);

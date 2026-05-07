@@ -38,6 +38,7 @@ export default function AddBirthdayScreen() {
       notes: values.notes.trim(),
       reminders: values.reminders,
       wishedAt: undefined,
+      savedGifts: [],
     });
     router.back();
   };

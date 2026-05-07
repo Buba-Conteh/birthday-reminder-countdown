@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Calendar, Cake, Edit2, Heart, Trash2, Sparkles, ChevronRight } from 'lucide-react-native';
+import { Calendar, Cake, Edit2, Heart, Trash2, Sparkles, ChevronRight, Check } from 'lucide-react-native';
 import React from 'react';
 import {
   Alert,
@@ -19,7 +19,7 @@ import AISuggestions from '@/components/ai-suggestions';
 export default function BirthdayDetailsScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { birthdays, deleteBirthday } = useBirthdays();
+  const { birthdays, deleteBirthday, saveGift, unsaveGift, toggleGiftBought } = useBirthdays();
   const { isPremium } = useSubscription();
 
   const birthday = birthdays.find((b) => b.id === id);
@@ -147,10 +147,50 @@ export default function BirthdayDetailsScreen() {
           </View>
         )}
 
+        {birthday.savedGifts.length > 0 && (
+          <View style={styles.savedGiftsSection}>
+            <Text style={styles.sectionTitle}>Saved Gifts</Text>
+            {Object.entries(
+              birthday.savedGifts
+                .slice()
+                .sort((a, b) => b.year - a.year || b.savedAt.localeCompare(a.savedAt))
+                .reduce<Record<number, typeof birthday.savedGifts>>((acc, g) => {
+                  (acc[g.year] ??= []).push(g);
+                  return acc;
+                }, {})
+            ).map(([year, gifts]) => (
+              <View key={year} style={styles.giftYearGroup}>
+                <Text style={styles.giftYearLabel}>{year}</Text>
+                {gifts.map(gift => (
+                  <View key={gift.id} style={[styles.savedGiftCard, gift.bought && styles.savedGiftCardBought]}>
+                    <Pressable onPress={() => toggleGiftBought(birthday.id, gift.id)} style={styles.giftCheckbox}>
+                      <View style={[styles.giftCheckboxInner, gift.bought && styles.giftCheckboxBought]}>
+                        {gift.bought && <Check size={12} color="#FFF" />}
+                      </View>
+                    </Pressable>
+                    <Text style={[styles.savedGiftName, gift.bought && styles.savedGiftNameBought]} numberOfLines={2}>
+                      {gift.name}
+                    </Text>
+                    <Pressable onPress={() => unsaveGift(birthday.id, gift.id)} hitSlop={8}>
+                      <Trash2 size={16} color={Colors.textLight} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        )}
+
         <View style={styles.aiSection}>
           <Text style={styles.sectionTitle}>AI Suggestions</Text>
           {isPremium ? (
-            <AISuggestions birthday={birthday} age={birthday.yearUnknown ? undefined : turningAge} />
+            <AISuggestions
+              birthday={birthday}
+              age={birthday.yearUnknown ? undefined : turningAge}
+              savedGifts={birthday.savedGifts}
+              onSaveGift={(name) => saveGift(birthday.id, name)}
+              onUnsaveGift={(giftId) => unsaveGift(birthday.id, giftId)}
+            />
           ) : (
             <Pressable
               style={styles.premiumCard}
@@ -265,6 +305,60 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: Colors.text,
+  },
+  savedGiftsSection: {
+    marginBottom: 24,
+  },
+  giftYearGroup: {
+    marginBottom: 12,
+  },
+  giftYearLabel: {
+    fontSize: 13,
+    fontWeight: '700' as const,
+    color: Colors.textLight,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.8,
+    marginBottom: 8,
+  },
+  savedGiftCard: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: Colors.cardBackground,
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 12,
+    marginBottom: 8,
+  },
+  savedGiftCardBought: {
+    opacity: 0.6,
+  },
+  giftCheckbox: {
+    padding: 2,
+  },
+  giftCheckboxInner: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: Colors.border,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  giftCheckboxBought: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  savedGiftName: {
+    flex: 1,
+    fontSize: 14,
+    color: Colors.text,
+    lineHeight: 20,
+  },
+  savedGiftNameBought: {
+    textDecorationLine: 'line-through' as const,
+    color: Colors.textLight,
   },
   aiSection: {
     marginBottom: 24,

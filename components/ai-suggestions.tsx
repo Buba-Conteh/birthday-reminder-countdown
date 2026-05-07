@@ -1,5 +1,5 @@
 import { generateText } from '@rork-ai/toolkit-sdk';
-import { Sparkles, MessageCircle, Gift } from 'lucide-react-native';
+import { Sparkles, MessageCircle, Gift, Bookmark, BookmarkCheck } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
   View,
@@ -10,11 +10,14 @@ import {
   ScrollView,
 } from 'react-native';
 import Colors from '@/constants/colors';
-import { Birthday } from '@/types/birthday';
+import { Birthday, SavedGift } from '@/types/birthday';
 
 interface AISuggestionsProps {
   birthday: Birthday;
   age?: number;
+  savedGifts: SavedGift[];
+  onSaveGift: (name: string) => void;
+  onUnsaveGift: (giftId: string) => void;
 }
 
 interface Suggestions {
@@ -22,7 +25,8 @@ interface Suggestions {
   gifts: string[];
 }
 
-export default function AISuggestions({ birthday, age }: AISuggestionsProps) {
+export default function AISuggestions({ birthday, age, savedGifts, onSaveGift, onUnsaveGift }: AISuggestionsProps) {
+  const currentYear = new Date().getFullYear();
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,14 +129,26 @@ GIFTS:
           <Text style={styles.sectionTitle}>Gift Ideas</Text>
         </View>
         <View style={styles.giftsContainer}>
-          {suggestions.gifts.map((gift, index) => (
-            <View key={index} style={styles.giftCard}>
-              <View style={styles.giftNumber}>
-                <Text style={styles.giftNumberText}>{index + 1}</Text>
+          {suggestions.gifts.map((gift, index) => {
+            const saved = savedGifts.find(g => g.name === gift && g.year === currentYear);
+            return (
+              <View key={index} style={styles.giftCard}>
+                <View style={styles.giftNumber}>
+                  <Text style={styles.giftNumberText}>{index + 1}</Text>
+                </View>
+                <Text style={styles.giftText}>{gift}</Text>
+                <Pressable
+                  style={[styles.bookmarkBtn, saved && styles.bookmarkBtnSaved]}
+                  onPress={() => saved ? onUnsaveGift(saved.id) : onSaveGift(gift)}
+                  hitSlop={8}
+                >
+                  {saved
+                    ? <BookmarkCheck size={18} color={Colors.primary} />
+                    : <Bookmark size={18} color={Colors.textLight} />}
+                </Pressable>
               </View>
-              <Text style={styles.giftText}>{gift}</Text>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </View>
 
@@ -254,6 +270,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: Colors.text,
+  },
+  bookmarkBtn: {
+    padding: 4,
+    borderRadius: 8,
+  },
+  bookmarkBtnSaved: {
+    backgroundColor: Colors.primary + '15',
   },
   regenerateButton: {
     flexDirection: 'row',

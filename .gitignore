@@ -36,7 +36,8 @@ yarn-error.*
 
 # local env files
 .env*.local
-
+prod.env
+birthday-project-*.json
 # typescript
 *.tsbuildinfo
 .vercel

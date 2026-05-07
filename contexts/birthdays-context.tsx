@@ -1,6 +1,6 @@
 import createContextHook from '@nkzw/create-context-hook';
 import { useEffect, useState } from 'react';
-import { Birthday } from '@/types/birthday';
+import { Birthday, SavedGift } from '@/types/birthday';
 import { scheduleAllNotifications, cancelNotifications } from '@/utils/notifications';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from './auth-context';
@@ -46,6 +46,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
         createdAt: b.created_at,
         wishedAt: b.wished_at ?? undefined,
         yearUnknown: b.year_unknown ?? false,
+        savedGifts: b.saved_gifts || [],
       }));
 
       setBirthdays(formattedBirthdays);
@@ -105,6 +106,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
           notes: birthday.notes,
           reminders: birthday.reminders || [],
           year_unknown: birthday.yearUnknown ?? false,
+          saved_gifts: birthday.savedGifts ?? [],
         })
         .select()
         .single();
@@ -125,6 +127,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
         createdAt: data.created_at,
         wishedAt: data.wished_at ?? undefined,
         yearUnknown: data.year_unknown ?? false,
+        savedGifts: data.saved_gifts || [],
       };
 
       scheduleAllNotifications(newBirthday);
@@ -153,6 +156,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
       if (updates.notes !== undefined) updateData.notes = updates.notes;
       if (updates.reminders !== undefined) updateData.reminders = updates.reminders;
       if (updates.yearUnknown !== undefined) updateData.year_unknown = updates.yearUnknown;
+      if (updates.savedGifts !== undefined) updateData.saved_gifts = updates.savedGifts;
       updateData.updated_at = new Date().toISOString();
 
       const { data, error } = await supabase
@@ -179,6 +183,7 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
         createdAt: data.created_at,
         wishedAt: data.wished_at ?? undefined,
         yearUnknown: data.year_unknown ?? false,
+        savedGifts: data.saved_gifts || [],
       };
 
       scheduleAllNotifications(updatedBirthday);
@@ -243,6 +248,43 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
     });
   };
 
+  const saveGift = async (birthdayId: string, giftName: string) => {
+    const birthday = birthdays.find(b => b.id === birthdayId);
+    if (!birthday) return;
+
+    const newGift: SavedGift = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: giftName,
+      year: new Date().getFullYear(),
+      bought: false,
+      savedAt: new Date().toISOString(),
+    };
+    const savedGifts = [...birthday.savedGifts, newGift];
+
+    setBirthdays(prev => prev.map(b => b.id === birthdayId ? { ...b, savedGifts } : b));
+    await updateBirthday(birthdayId, { savedGifts });
+  };
+
+  const unsaveGift = async (birthdayId: string, giftId: string) => {
+    const birthday = birthdays.find(b => b.id === birthdayId);
+    if (!birthday) return;
+
+    const savedGifts = birthday.savedGifts.filter(g => g.id !== giftId);
+    setBirthdays(prev => prev.map(b => b.id === birthdayId ? { ...b, savedGifts } : b));
+    await updateBirthday(birthdayId, { savedGifts });
+  };
+
+  const toggleGiftBought = async (birthdayId: string, giftId: string) => {
+    const birthday = birthdays.find(b => b.id === birthdayId);
+    if (!birthday) return;
+
+    const savedGifts = birthday.savedGifts.map(g =>
+      g.id === giftId ? { ...g, bought: !g.bought } : g
+    );
+    setBirthdays(prev => prev.map(b => b.id === birthdayId ? { ...b, savedGifts } : b));
+    await updateBirthday(birthdayId, { savedGifts });
+  };
+
   const getSortedBirthdays = () => {
     const now = new Date();
     const currentYear = now.getFullYear();
@@ -289,6 +331,9 @@ export const [BirthdaysProvider, useBirthdays] = createContextHook(() => {
     updateBirthday,
     deleteBirthday,
     markWished,
+    saveGift,
+    unsaveGift,
+    toggleGiftBought,
     getSortedBirthdays,
     isLoading,
     isSaving,
